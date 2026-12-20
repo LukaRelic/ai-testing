@@ -33,7 +33,7 @@ async function rawRequest(method: string, path: string): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-for (const path of ['/health', '/version']) {
+for (const path of ['/health', '/time', '/version']) {
   test(`HEAD ${path} returns 200 with no body`, async () => {
     const res = await fetch(`${baseUrl}${path}`, { method: 'HEAD' });
     assert.equal(res.status, 200);
@@ -59,8 +59,28 @@ test('GET /health reports ok', async () => {
   assert.deepEqual(await res.json(), { status: 'ok' });
 });
 
+test('GET /time reports the current time in UTC', async () => {
+  const before = Date.now();
+  const res = await fetch(`${baseUrl}/time`);
+  const body = await res.json() as { time: string };
+  const after = Date.now();
+  const time = new Date(body.time);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/json');
+  assert.equal(time.toISOString(), body.time);
+  assert.ok(time.getTime() >= before && time.getTime() <= after);
+});
+
 test('other methods on /health are rejected', async () => {
   const res = await fetch(`${baseUrl}/health`, { method: 'POST' });
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.get('allow'), 'GET, HEAD');
+  await res.body?.cancel();
+});
+
+test('other methods on /time are rejected', async () => {
+  const res = await fetch(`${baseUrl}/time`, { method: 'POST' });
   assert.equal(res.status, 405);
   assert.equal(res.headers.get('allow'), 'GET, HEAD');
   await res.body?.cancel();
