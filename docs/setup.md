@@ -21,11 +21,11 @@ Do these in order. You need admin access to the repository.
    - Expiry: 90 days or less. Copilot runs stop when it expires.
 3. **Save it as the secret** `COPILOT_ASSIGN_TOKEN`. The planner also needs it, to start tasks and to archive finished plans.
 
-Copilot opens a draft pull request. Its CI waits until you click "Approve and run workflows". Check first that it didn't change `.github/`, `.claude/` or `CLAUDE.md`: nothing blocks that automatically, as it does for Claude.
+Copilot opens a draft pull request. GitHub shows its CI as waiting for approval. You can ignore that: once Copilot finishes, the review loop starts the tests itself.
 
 ## First run
 
-Open a small Spec issue, such as adding `GET /version`, and add the `agent:claude` or `agent:copilot` label. For Claude, expect a progress comment on the issue, a `claude/` branch, a CI run, and then a pull request.
+Open a small Spec issue, such as adding `GET /version`, and add the `agent:claude` or `agent:copilot` label. For Claude, expect a progress comment on the issue, a `claude/` branch, a CI run, and then a pull request, a review by the other agent and a merge.
 
 To retry, remove the label and add it again.
 
@@ -33,6 +33,9 @@ To retry, remove the label and add it again.
 
 - Only the label starts a run, and the person adding it needs write access. Read the whole issue first: its text is sent to Claude.
 - Claude sees issue comments only from the repository owner. To include others, change `include_comments_by_actor` in `claude-implement.yml`. If Claude asks a question, answer in a comment, then remove the label and add it again.
+- **Agents' work reaches `main` without you.** It needs passing tests and the other agent's approval of exactly those changes. Work that touches `.github/`, `.claude/`, `openspec/` or an agent instruction file always waits for you. Reviews catch many mistakes, not all, so try the application before you rely on it.
+- To stop one pull request from merging, add the `needs-you` label to it. To stop all of them, disable the "Agent review" workflow under Actions.
+- The loop retries a failed agent about every hour, so work continues after a usage limit resets.
 - Each run stops after 60 turns or 30 minutes.
 - Claude can run only the npm check commands. Those commands execute code it has just written, on a runner that holds the Claude credential, so treat that credential as exposed to the run.
 - A Claude branch that changes `.github/`, `.claude/`, `openspec/` or `CLAUDE.md` gets no pull request. A plan may change only its own folder.
@@ -50,4 +53,5 @@ To retry, remove the label and add it again.
 | The issue says no pull request was opened | Claude made no changes, or changed protected files |
 | A plan's next task doesn't start | Two tasks are still open, or an earlier one was closed without being completed. Reopen it and close it as completed, or add the agent's label to the next task yourself |
 | Tasks weren't created after merging a plan | Look at the latest "Agent router" run. After fixing the cause, start it again with "Run workflow" |
+| A finished pull request isn't reviewed or merged | The loop looks every 20 minutes or so. The log of the latest "Agent review" run says what each pull request is waiting for |
 | "Copilot was not assigned" on the issue | The token is missing, expired or lacks a permission, or the cloud agent is off |
