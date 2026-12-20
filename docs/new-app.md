@@ -4,7 +4,6 @@ An application calls the workflows in this repository, so improvements here reac
 
 1. Copy these files into the application's repository:
    - `.github/workflows/router.yml` and `.github/workflows/agent-review.yml`
-   - `.github/workflows/chat.yml`, if you want to chat with the agents about the application
    - `.github/workflows/ci.yml` and `.github/workflows/copilot-setup-steps.yml`
    - `.github/actions/setup/action.yml`
    - `.github/agents/`, `.github/copilot-instructions.md` and `.github/ISSUE_TEMPLATE/`
@@ -21,7 +20,27 @@ An application calls the workflows in this repository, so improvements here reac
    uses: LukaRelic/ai-testing/.github/workflows/cross-review.yml@main
    ```
 
-   A copied `chat.yml` needs no change. It gets its scripts from the repository it is in, so copy `.github/scripts/copilot-chat.sh` too.
+   To chat with the agents about the application, also add `.github/workflows/chat.yml`:
+
+   ```yaml
+   name: Agent chat
+   on:
+     issue_comment:
+       types: [created]
+   permissions: {}
+   jobs:
+     chat:
+       uses: LukaRelic/ai-testing/.github/workflows/chat.yml@main
+       permissions:
+         contents: read
+         issues: write
+         pull-requests: read
+         id-token: write
+       secrets:
+         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+         COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+   ```
 
 3. Rewrite the top of `CLAUDE.md`, down to "Working on an issue", for the application.
 4. If the application doesn't use Node and npm:

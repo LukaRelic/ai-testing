@@ -15,11 +15,17 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export const HOLD_LABEL = 'needs-you';
+/** These tell a person what to do, and go away by themselves. */
+const REQUESTS = {
+  'ready-to-merge': 'Tested and approved by the other agent. A person merges it',
+  'approve-tests': 'Waiting for a person to click "Approve and run workflows"',
+};
 const MAX_FIXES = 2;
 const MAX_ERRORS = 6;
 const MINUTE = 60_000;
 const RETRY_AFTER = 60 * MINUTE;
 const TEST_START_LIMIT = 15 * MINUTE;
+const APPROVAL_NEEDED_AFTER = 30_000;
 const COPILOT_START_LIMIT = 60 * MINUTE;
 const COPILOT_WORK_LIMIT = 120 * MINUTE;
 const PROTECTED = /^(\.github\/|\.claude\/|\.mcp\.json$|openspec\/|(.*\/)?(CLAUDE|AGENTS)\.md$)/;
@@ -54,6 +60,7 @@ export interface Pull {
 export type Action =
   | { do: 'wait' | 'update' | 'merge'; why: string }
   | { do: 'hold'; why: string }
+  | { do: 'ask'; label: keyof typeof REQUESTS; why: string }
   | { do: 'review'; agent: Agent }
   | { do: 'fix'; agent: Agent; reason: Reason };
 
@@ -61,7 +68,7 @@ const wait = (why: string): Action => ({ do: 'wait', why });
 const hold = (why: string): Action => ({ do: 'hold', why });
 
 /** Decides what a pull request needs next. */
-export function decide(pull: Pull, now: number): Action {
+export function decide(pull: Pull, now: number, autoMerge: boolean): Action {
   if (pull.held) return wait(`it has the ${HOLD_LABEL} label`);
   if (pull.busySince !== undefined) {
     return now - pull.busySince < COPILOT_WORK_LIMIT ? wait('Copilot is working') : hold('Copilot has not finished after two hours.');
@@ -95,16 +102,19 @@ export function decide(pull: Pull, now: number): Action {
   if (pull.check === 'fail') return fix('tests');
   if (review?.kind === 'changes') return fix('review');
   if (pull.check === 'none') {
-    if (now - pull.since < TEST_START_LIMIT) return wait('the tests have not started yet');
-    return hold(
-      'its tests have not started. If it shows "Approve and run workflows", check that it changes no workflows and click that. GitHub asks for this on Copilot\'s work unless the repository\'s Copilot settings say otherwise.',
-    );
+    const age = now - pull.since;
+    // GitHub lets a person approve this, unless the repository's Copilot settings say otherwise.
+    if (pull.builder === 'copilot' && age > APPROVAL_NEEDED_AFTER) {
+      return { do: 'ask', label: 'approve-tests', why: 'GitHub runs no tests on Copilot\'s work until a person approves them' };
+    }
+    return age < TEST_START_LIMIT ? wait('the tests have not started yet') : hold('its tests never started.');
   }
   if (pull.check === 'pending') return wait('the tests are running');
   if (!review) return { do: 'review', agent: pull.builder === 'claude' ? 'copilot' : 'claude' };
   if (pull.mergeable === 'UNKNOWN') return wait('GitHub is still checking for conflicts');
   if (pull.behind) return { do: 'update', why: 'the default branch has moved on' };
-  return { do: 'merge', why: 'the tests and the review passed' };
+  const why = 'the tests and the review passed';
+  return autoMerge ? { do: 'merge', why } : { do: 'ask', label: 'ready-to-merge', why };
 }
 
 /**
@@ -271,7 +281,21 @@ function askCopilot(number: number, pull: Pull, reason: Reason, base: string) {
   comment(number, `${marker('fix', pull.head, pull.patch)}\n@copilot ${request}. Keep the \`## Handoff\` section of the description accurate.`, true);
 }
 
+/** Shows a request as a label, and takes off those that no longer apply. */
+function showRequest(listed: Listed, wanted: string | undefined) {
+  const number = String(listed.number);
+  for (const [label, description] of Object.entries(REQUESTS)) {
+    const shown = listed.labels.some(({ name }) => name === label);
+    if (shown && label !== wanted) gh(['pr', 'edit', number, '--remove-label', label]);
+    if (!shown && label === wanted) {
+      gh(['label', 'create', label, '--force', '--color', 'fbca04', '--description', description]);
+      gh(['pr', 'edit', number, '--add-label', label]);
+    }
+  }
+}
+
 async function next() {
+  const autoMerge = process.env.AUTO_MERGE !== 'false';
   if (!process.env.USER_TOKEN) throw new Error('The COPILOT_ASSIGN_TOKEN secret is missing.');
   const { default_branch: branch, owner } = api<{ default_branch: string; owner: { login: string } }>(repo());
   const base = `origin/${branch}`;
@@ -289,9 +313,13 @@ async function next() {
     const { number } = listed;
     try {
       const pull = readPull(listed, base, owner.login);
-      const action = decide(pull, Date.now());
+      const action = decide(pull, Date.now(), autoMerge);
       console.log(`Pull request ${number}: ${action.do}${'why' in action ? `, because ${action.why}` : ` by ${action.agent}`}`);
+      showRequest(listed, action.do === 'ask' ? action.label : undefined);
       switch (action.do) {
+        case 'ask':
+          if (action.label === 'ready-to-merge' && listed.isDraft) gh(['pr', 'ready', String(number)], { asUser: true });
+          break;
         case 'hold':
           putOnHold(number, pull, action.why);
           break;
