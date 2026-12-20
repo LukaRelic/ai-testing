@@ -62,5 +62,6 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     secrets:
       COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}

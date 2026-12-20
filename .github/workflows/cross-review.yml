@@ -67,7 +67,7 @@ jobs:
         work: ${{ fromJSON(needs.next.outputs.work) }}
     permissions:
       actions: write
-      contents: write
+      contents: read
       issues: write
       pull-requests: write
     env:
@@ -117,6 +117,7 @@ jobs:
         run: node "$RUNNER_TEMP/platform/.github/scripts/land.ts" report
         env:
           GH_TOKEN: ${{ github.token }}
+          USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
       - name: Continue with the next step
         run: gh workflow run "$(basename "${CALLER%@*}")"
         env:

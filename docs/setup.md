@@ -21,7 +21,10 @@ Do these in order. You need admin access to the repository.
    - Expiry: 90 days or less. Copilot runs stop when it expires.
 3. **Save it as the secret** `COPILOT_ASSIGN_TOKEN`. The planner also needs it, to start tasks and to archive finished plans.
 
-Copilot opens a draft pull request. GitHub shows its CI as waiting for approval. You can ignore that: once Copilot finishes, the review loop starts the tests itself.
+Copilot opens a draft pull request. By default, GitHub tests Copilot's work only after a person clicks **Approve and run workflows** on it, so nothing merges unattended until you do one of these:
+
+- Keep the approval, and click the button for each of Copilot's pull requests and fixes.
+- Turn off "Require approval for workflow runs" in the repository's settings, under Copilot → Cloud agent. Copilot's work is then tested at once. The risk is that a workflow file changed by Copilot would run, with access to the repository's secrets, before anyone has looked at it. The review loop refuses to merge such a change, but can't stop it from running.
 
 ## First run
 
@@ -53,5 +56,5 @@ To retry, remove the label and add it again.
 | The issue says no pull request was opened | Claude made no changes, or changed protected files |
 | A plan's next task doesn't start | Two tasks are still open, or an earlier one was closed without being completed. Reopen it and close it as completed, or add the agent's label to the next task yourself |
 | Tasks weren't created after merging a plan | Look at the latest "Agent router" run. After fixing the cause, start it again with "Run workflow" |
-| A finished pull request isn't reviewed or merged | The loop looks every 20 minutes or so. The log of the latest "Agent review" run says what each pull request is waiting for |
+| A finished pull request isn't reviewed or merged | The loop runs after tests and agents finish, and otherwise every 20 minutes or so. Copilot's tests may be waiting for your approval. The log of the latest "Agent review" run says what each pull request is waiting for |
 | "Copilot was not assigned" on the issue | The token is missing, expired or lacks a permission, or the cloud agent is off |
