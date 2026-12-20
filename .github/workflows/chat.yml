@@ -1,0 +1,101 @@
+name: Agent chat
+
+# Answers the owner's comments on issues labelled "chat". Mention @claude,
+# @copilot or both. Chats are read-only: agents can look at the code but change
+# nothing. To have something built, label an issue for the router instead.
+on:
+  issue_comment:
+    types: [created]
+  workflow_call:
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      COPILOT_ASSIGN_TOKEN:
+        description: A user's fine-grained token with the "Copilot Requests" permission
+        required: false
+
+permissions: {}
+
+jobs:
+  claude:
+    if: >-
+      !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'chat') &&
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.comment.body, '@claude')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: chat-claude-${{ github.event.issue.number }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # See claude-implement.yml for why.
+          persist-credentials: false
+      - uses: anthropics/claude-code-action@v1
+        with:
+          # Set one of these two secrets.
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Keeps the conversation as context despite the prompt.
+          track_progress: 'true'
+          # Copilot's answers are posted by github-actions[bot].
+          include_comments_by_actor: ${{ github.repository_owner }},claude[bot],github-actions[bot]
+          prompt: |
+            This issue is a conversation between the repository's owner, you and GitHub Copilot. Comments from github-actions[bot] that start with "**Copilot**" are Copilot's. Answer the owner's latest message.
+
+            - Reply with the answer only, in plain conversational language. Leave out headings, task lists and progress notes.
+            - Read the code or the plans in openspec/ when the answer depends on them.
+            - Build on what Copilot said or disagree with it, and say why.
+            - Change no files, and do not commit or push. If the owner wants something built, describe the task clearly enough to hand over, and say they can turn it into a task.
+            - Ask questions in the "Asking questions" format from CLAUDE.md.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 25
+            --permission-mode default
+            --disallowedTools "Edit,Write,NotebookEdit,Bash,WebFetch,WebSearch"
+
+  copilot:
+    if: >-
+      !github.event.issue.pull_request &&
+      contains(github.event.issue.labels.*.name, 'chat') &&
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.comment.body, '@copilot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: chat-copilot-${{ github.event.issue.number }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @github/copilot@1.0.129
+      - name: Answer
+        run: bash .platform/.github/scripts/copilot-chat.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COPILOT_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

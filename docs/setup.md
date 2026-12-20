@@ -8,7 +8,7 @@ Do these in order. You need admin access to the repository.
    - `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com), billed per use. Set a spending limit there.
    - `CLAUDE_CODE_OAUTH_TOKEN`: uses your Claude subscription. Create it with `claude setup-token`.
 4. **Let the workflow open pull requests.** Under Settings → Actions → General, turn on "Allow GitHub Actions to create and approve pull requests".
-5. **Create the labels** `agent:plan`, `agent:claude`, `agent:copilot` and `plan-task` under Issues → Labels.
+5. **Create the labels** `agent:plan`, `agent:claude`, `agent:copilot`, `plan-task` and `chat` under Issues → Labels.
 6. **Protect `main`.** Under Settings → Rules → Rulesets, choose "Import a ruleset" and pick `.github/rulesets/main.json`. It requires a pull request and a passing `check` job. It requires no approvals, because you can't approve a Copilot pull request that you requested yourself.
 
 ## Add Copilot
@@ -17,6 +17,7 @@ Do these in order. You need admin access to the repository.
 2. **Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new).** GitHub accepts only a user's token for assigning Copilot.
    - Repository access: "Only select repositories", then this repository.
    - Repository permissions: read and write for Actions, Contents, Issues and Pull requests. Metadata stays read-only.
+   - Account permissions: read-only for Copilot Requests. Copilot needs it to answer in chats.
    - Expiry: 90 days or less. Copilot runs stop when it expires.
 3. **Save it as the secret** `COPILOT_ASSIGN_TOKEN`. The planner also needs it, to start tasks and to archive finished plans.
 
