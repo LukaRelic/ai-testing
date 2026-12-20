@@ -25,7 +25,7 @@ An application calls the workflows in this repository, so improvements here reac
 
 3. Rewrite the top of `CLAUDE.md`, down to "Working on an issue", for the application.
 4. If the application doesn't use Node and npm:
-   - Change `.github/actions/setup/action.yml` to install its tools, and `ci.yml` to run its checks. Keep the file name, the job name `check` and the `workflow_dispatch` trigger.
+   - Change `.github/actions/setup/action.yml` to install its tools, and `ci.yml` to run its checks. Keep the job name `check`.
    - Under the `claude` job in `router.yml` and the `review` job in `agent-review.yml`, list the commands Claude may run:
 
      ```yaml

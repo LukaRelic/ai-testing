@@ -7,7 +7,7 @@ const now = 1_000 * MINUTE;
 const step = (kind: Step['kind'], head = 'b', patch = 'b', minutesAgo = 5): Step => ({ kind, head, patch, at: now - minutesAgo * MINUTE });
 const pull = (change: Partial<Pull> = {}): Pull => ({
   head: 'a', patch: 'a', builder: 'claude', held: false, files: ['src/app.ts'], mergeable: 'MERGEABLE',
-  behind: false, check: 'pass', busySince: undefined, steps: [], ...change,
+  behind: false, check: 'pass', since: now - MINUTE, busySince: undefined, steps: [], ...change,
 });
 const next = (change: Partial<Pull>) => {
   const action = decide(pull(change), now);
@@ -15,7 +15,7 @@ const next = (change: Partial<Pull>) => {
 };
 
 void test('work is tested, then reviewed by the other agent, then merged', () => {
-  assert.equal(next({ check: 'none' }), 'test');
+  assert.equal(next({ check: 'none' }), 'wait');
   assert.equal(next({ check: 'pending' }), 'wait');
   assert.equal(next({}), 'review copilot');
   assert.equal(next({ builder: 'copilot' }), 'review claude');
@@ -24,7 +24,7 @@ void test('work is tested, then reviewed by the other agent, then merged', () =>
 
 void test('nothing merges without passing tests and an approval of these exact changes', () => {
   const approved = [step('approve', 'a', 'a')];
-  assert.equal(next({ steps: approved, check: 'none' }), 'test');
+  assert.equal(next({ steps: approved, check: 'none' }), 'wait');
   assert.equal(next({ steps: approved, check: 'pending' }), 'wait');
   assert.equal(next({ steps: approved, check: 'fail' }), 'fix claude tests');
   assert.equal(next({ steps: approved, mergeable: 'UNKNOWN' }), 'wait');
@@ -65,6 +65,10 @@ void test('a person handles plans, protected files and empty results', () => {
     assert.equal(next({ files: ['src/app.ts', file], steps: approved }), 'hold', file);
   }
   assert.equal(next({ files: [] }), 'hold');
+});
+
+void test('a person is asked when the tests never start', () => {
+  assert.equal(next({ check: 'none', since: now - 16 * MINUTE }), 'hold');
 });
 
 void test('Copilot is left alone while it works', () => {

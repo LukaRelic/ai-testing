@@ -8,8 +8,6 @@ on:
       # Agent branches are tested on push: a pull request opened with
       # GITHUB_TOKEN does not reliably start pull_request workflows.
       - 'claude/**'
-  # The review loop tests commits that no event above covers.
-  workflow_dispatch:
 
 permissions:
   contents: read

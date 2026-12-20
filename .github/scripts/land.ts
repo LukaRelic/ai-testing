@@ -19,6 +19,7 @@ const MAX_FIXES = 2;
 const MAX_ERRORS = 6;
 const MINUTE = 60_000;
 const RETRY_AFTER = 60 * MINUTE;
+const TEST_START_LIMIT = 15 * MINUTE;
 const COPILOT_START_LIMIT = 60 * MINUTE;
 const COPILOT_WORK_LIMIT = 120 * MINUTE;
 const PROTECTED = /^(\.github\/|\.claude\/|\.mcp\.json$|openspec\/|(.*\/)?(CLAUDE|AGENTS)\.md$)/;
@@ -43,13 +44,15 @@ export interface Pull {
   mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   behind: boolean;
   check: 'none' | 'pending' | 'pass' | 'fail';
+  /** When the agent last finished something, or the commit was made if that is later. */
+  since: number;
   /** When Copilot started, if it has not finished since. */
   busySince: number | undefined;
   steps: Step[];
 }
 
 export type Action =
-  | { do: 'wait' | 'test' | 'update' | 'merge'; why: string }
+  | { do: 'wait' | 'update' | 'merge'; why: string }
   | { do: 'hold'; why: string }
   | { do: 'review'; agent: Agent }
   | { do: 'fix'; agent: Agent; reason: Reason };
@@ -91,7 +94,12 @@ export function decide(pull: Pull, now: number): Action {
   if (pull.mergeable === 'CONFLICTING') return fix('conflict');
   if (pull.check === 'fail') return fix('tests');
   if (review?.kind === 'changes') return fix('review');
-  if (pull.check === 'none') return { do: 'test', why: 'this commit has not been tested' };
+  if (pull.check === 'none') {
+    if (now - pull.since < TEST_START_LIMIT) return wait('the tests have not started yet');
+    return hold(
+      'its tests have not started. If it shows "Approve and run workflows", check that it changes no workflows and click that. GitHub asks for this on Copilot\'s work unless the repository\'s Copilot settings say otherwise.',
+    );
+  }
   if (pull.check === 'pending') return wait('the tests are running');
   if (!review) return { do: 'review', agent: pull.builder === 'claude' ? 'copilot' : 'claude' };
   if (pull.mergeable === 'UNKNOWN') return wait('GitHub is still checking for conflicts');
@@ -191,15 +199,19 @@ interface Listed {
   labels: { name: string }[];
 }
 
-function readCheck(head: string): Pull['check'] {
-  const { check_runs: runs } = api<{ check_runs: { status: string; conclusion: string | null; app: { slug: string } }[] }>(
-    `${repo()}/commits/${head}/check-runs?check_name=check&filter=latest`,
-  );
+/**
+ * Reads the `check` job from the list that GitHub uses to allow a merge. It
+ * leaves out tests started by hand, which the commit's own list includes.
+ */
+function readCheck(number: number): Pull['check'] {
+  const { statusCheckRollup: checks } = JSON.parse(gh(['pr', 'view', String(number), '--json', 'statusCheckRollup'])) as {
+    statusCheckRollup: { name?: string; status?: string; conclusion?: string }[];
+  };
   // Several workflow events can test one commit, and GitHub needs them all to pass.
-  const mine = runs.filter((check) => check.app.slug === 'github-actions' && check.conclusion !== 'cancelled');
+  const mine = checks.filter((check) => check.name === 'check' && check.conclusion !== 'CANCELLED');
   if (mine.length === 0) return 'none';
-  if (mine.some((check) => check.status !== 'completed')) return 'pending';
-  return mine.every((check) => check.conclusion === 'success') ? 'pass' : 'fail';
+  if (mine.some((check) => check.status !== 'COMPLETED')) return 'pending';
+  return mine.every((check) => check.conclusion === 'SUCCESS') ? 'pass' : 'fail';
 }
 
 function readPull(listed: Listed, base: string, owner: string): Pull {
@@ -207,12 +219,14 @@ function readPull(listed: Listed, base: string, owner: string): Pull {
   const head = listed.headRefOid;
   git('fetch', '--quiet', 'origin', head);
   let busySince: number | undefined;
+  let since = Number(git('show', '--no-patch', '--format=%ct', head)) * 1000;
   if (builder === 'copilot') {
     const events = pages<{ event: string; created_at?: string }>(`${repo()}/issues/${listed.number}/timeline?per_page=100`)
       .filter(({ event }) => event.startsWith('copilot_work_'));
     const last = events.at(-1);
     if (!last) busySince = Date.parse(listed.createdAt);
     else if (last.event === 'copilot_work_started') busySince = Date.parse(last.created_at ?? listed.createdAt);
+    else since = Math.max(since, Date.parse(last.created_at ?? listed.createdAt));
   }
   const comments = pages<{ body: string; created_at: string; user: { login: string } | null }>(
     `${repo()}/issues/${listed.number}/comments?per_page=100`,
@@ -226,7 +240,8 @@ function readPull(listed: Listed, base: string, owner: string): Pull {
     files: git('diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(Boolean),
     mergeable: listed.mergeable,
     behind: git('rev-list', '--count', `${head}..${base}`) !== '0',
-    check: readCheck(head),
+    check: readCheck(listed.number),
+    since,
     steps: comments.flatMap(({ body, created_at: at, user }) => readStep({ body, at, login: user?.login ?? '' }, owner) ?? []),
   };
 }
@@ -279,9 +294,6 @@ async function next() {
       switch (action.do) {
         case 'hold':
           putOnHold(number, pull, action.why);
-          break;
-        case 'test':
-          gh(['workflow', 'run', 'ci.yml', '--ref', listed.headRefName], { asUser: true });
           break;
         case 'update':
           // Only one pull request can merge at a time, so don't test the others for nothing.
@@ -444,8 +456,9 @@ function report() {
     if (hasConflictMarkers()) throw new Error('Conflict markers are left in the files.');
     const author = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com'];
     git(...author, 'commit', '--quiet', '-m', work.reason === 'conflict' ? 'Merge the default branch' : 'Fix problems found in review');
-    // Refuses to overwrite anything pushed in the meantime.
-    git('push', '--quiet', `https://x-access-token:${process.env.GH_TOKEN}@github.com/${process.env.GH_REPO}.git`, `HEAD:refs/heads/${work.branch}`);
+    // Refuses to overwrite anything pushed in the meantime. Pushed as the user,
+    // because GitHub tests nothing that is pushed with the workflow's token.
+    git('push', '--quiet', `https://x-access-token:${process.env.USER_TOKEN}@github.com/${process.env.GH_REPO}.git`, `HEAD:refs/heads/${work.branch}`);
   }
   comment(work.number, `${mark('fix')}\n**${name} ${changed ? 'made changes' : 'changed nothing'}.**\n\n${answer}\n\n${runLink}.`);
 }
