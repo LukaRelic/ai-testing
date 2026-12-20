@@ -22,6 +22,8 @@ For an application or a larger feature:
 5. You review and merge each result. That starts the next tasks, which receive the handoff notes from the earlier ones.
 6. When everything is done, a last pull request archives the plan and records what the application now does in `openspec/specs/`.
 
+To talk something through first, open an issue labelled `chat` and mention `@claude`, `@copilot` or both in a comment. They answer there and change nothing.
+
 For a single small change:
 
 1. Open an issue with the **Spec** form.
