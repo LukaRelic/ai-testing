@@ -6,6 +6,10 @@ name: Cross review
 on:
   workflow_call:
     inputs:
+      auto-merge:
+        description: Merge work that passes. Otherwise it gets the ready-to-merge label and waits for a person.
+        type: boolean
+        default: true
       check-tools:
         description: Commands Claude may run when it fixes something, as Claude Code permission rules
         type: string
@@ -54,6 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
 
   work:
     name: ${{ matrix.work.do }} ${{ matrix.work.number }} (${{ matrix.work.agent }})

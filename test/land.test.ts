@@ -9,8 +9,9 @@ const pull = (change: Partial<Pull> = {}): Pull => ({
   head: 'a', patch: 'a', builder: 'claude', held: false, files: ['src/app.ts'], mergeable: 'MERGEABLE',
   behind: false, check: 'pass', since: now - MINUTE, busySince: undefined, steps: [], ...change,
 });
-const next = (change: Partial<Pull>) => {
-  const action = decide(pull(change), now);
+const next = (change: Partial<Pull>, autoMerge = true) => {
+  const action = decide(pull(change), now, autoMerge);
+  if (action.do === 'ask') return action.label;
   return 'agent' in action ? `${action.do} ${action.agent}${'reason' in action ? ` ${action.reason}` : ''}` : action.do;
 };
 
@@ -67,7 +68,16 @@ void test('a person handles plans, protected files and empty results', () => {
   assert.equal(next({ files: [] }), 'hold');
 });
 
+void test('a person merges when automatic merging is off', () => {
+  const steps = [step('approve', 'a', 'a')];
+  assert.equal(next({ steps }, false), 'ready-to-merge');
+  assert.equal(next({ steps, behind: true }, false), 'update');
+  assert.equal(next({}, false), 'review copilot');
+});
+
 void test('a person is asked when the tests never start', () => {
+  assert.equal(next({ builder: 'copilot', check: 'none' }), 'approve-tests');
+  assert.equal(next({ builder: 'copilot', check: 'none', since: now - 5_000 }), 'wait');
   assert.equal(next({ check: 'none', since: now - 16 * MINUTE }), 'hold');
 });
 

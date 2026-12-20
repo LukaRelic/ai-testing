@@ -23,7 +23,7 @@ Do these in order. You need admin access to the repository.
 
 Copilot opens a draft pull request. By default, GitHub tests Copilot's work only after a person clicks **Approve and run workflows** on it, so nothing merges unattended until you do one of these:
 
-- Keep the approval, and click the button for each of Copilot's pull requests and fixes.
+- Keep the approval, and click the button for each of Copilot's pull requests and fixes. Those that wait for it have the `approve-tests` label.
 - Turn off "Require approval for workflow runs" in the repository's settings, under Copilot → Cloud agent. Copilot's work is then tested at once. The risk is that a workflow file changed by Copilot would run, with access to the repository's secrets, before anyone has looked at it. The review loop refuses to merge such a change, but can't stop it from running.
 
 ## First run
@@ -37,6 +37,7 @@ To retry, remove the label and add it again.
 - Only the label starts a run, and the person adding it needs write access. Read the whole issue first: its text is sent to Claude.
 - Claude sees issue comments only from the repository owner. To include others, change `include_comments_by_actor` in `claude-implement.yml`. If Claude asks a question, answer in a comment, then remove the label and add it again.
 - **Agents' work reaches `main` without you.** It needs passing tests and the other agent's approval of exactly those changes. Work that touches `.github/`, `.claude/`, `openspec/` or an agent instruction file always waits for you. Reviews catch many mistakes, not all, so try the application before you rely on it.
+- To merge everything yourself, set `auto-merge: false` for the `review` job in `agent-review.yml`. Work that passes then gets the `ready-to-merge` label.
 - To stop one pull request from merging, add the `needs-you` label to it. To stop all of them, disable the "Agent review" workflow under Actions.
 - The loop retries a failed agent about every hour, so work continues after a usage limit resets.
 - Each run stops after 60 turns or 30 minutes.
