@@ -57,5 +57,5 @@ To retry, remove the label and add it again.
 | The issue says no pull request was opened | Claude made no changes, or changed protected files |
 | A plan's next task doesn't start | Two tasks are still open, or an earlier one was closed without being completed. Reopen it and close it as completed, or add the agent's label to the next task yourself |
 | Tasks weren't created after merging a plan | Look at the latest "Agent router" run. After fixing the cause, start it again with "Run workflow" |
-| A finished pull request isn't reviewed or merged | The loop runs after tests and agents finish, and otherwise every 20 minutes or so. Copilot's tests may be waiting for your approval. The log of the latest "Agent review" run says what each pull request is waiting for |
+| A finished pull request isn't reviewed or merged | The loop runs after tests and agents finish, and otherwise about every 10 minutes while a task is open, for up to 5.5 hours. After that, start "Agent review" by hand on the Actions page. Copilot's tests may be waiting for your approval. The log of the latest "Agent review" run says what each pull request is waiting for |
 | "Copilot was not assigned" on the issue | The token is missing, expired or lacks a permission, or the cloud agent is off |

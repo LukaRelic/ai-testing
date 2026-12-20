@@ -1,0 +1,37 @@
+name: Watch task
+
+# Called by a router workflow when an agent starts an issue. It keeps the review
+# loop going until the issue is closed. See .github/scripts/watch-task.sh.
+on:
+  workflow_call:
+    inputs:
+      review-workflow:
+        description: File name of the calling repository's review workflow
+        type: string
+        default: agent-review.yml
+
+permissions: {}
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Watch the task
+        run: bash .github/scripts/watch-task.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REVIEW_WORKFLOW: ${{ inputs.review-workflow }}

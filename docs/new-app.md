@@ -17,6 +17,7 @@ An application calls the workflows in this repository, so improvements here reac
    uses: LukaRelic/ai-testing/.github/workflows/plan-tasks.yml@main
    uses: LukaRelic/ai-testing/.github/workflows/claude-implement.yml@main
    uses: LukaRelic/ai-testing/.github/workflows/copilot-assign.yml@main
+   uses: LukaRelic/ai-testing/.github/workflows/watch-task.yml@main
    uses: LukaRelic/ai-testing/.github/workflows/cross-review.yml@main
    ```
 

@@ -71,7 +71,6 @@ jobs:
       matrix:
         work: ${{ fromJSON(needs.next.outputs.work) }}
     permissions:
-      actions: write
       contents: read
       issues: write
       pull-requests: write
@@ -123,8 +122,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
-      - name: Continue with the next step
+
+  # Goes on in the same run, as GitHub can lose a new one.
+  continue:
+    needs: work
+    if: ${{ !cancelled() && needs.work.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Take the next steps
+        id: next
+        run: node .platform/.github/scripts/land.ts next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
+      - name: Start another run for the remaining work
+        if: steps.next.outputs.work != '' && steps.next.outputs.work != '[]'
         run: gh workflow run "$(basename "${CALLER%@*}")"
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           CALLER: ${{ github.workflow_ref }}
