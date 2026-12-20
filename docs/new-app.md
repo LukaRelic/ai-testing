@@ -1,0 +1,29 @@
+# Use the agents in another application
+
+An application calls the workflows in this repository, so improvements here reach every application at once. This repository must stay public, or share its workflows under Settings → Actions → General → Access.
+
+1. Copy these files into the application's repository:
+   - `.github/workflows/router.yml`
+   - `.github/workflows/ci.yml` and `.github/workflows/copilot-setup-steps.yml`
+   - `.github/actions/setup/action.yml`
+   - `.github/agents/`, `.github/copilot-instructions.md` and `.github/ISSUE_TEMPLATE/`
+   - `.github/rulesets/main.json`
+   - `CLAUDE.md`
+2. In the copied `router.yml`, point both `uses:` lines at this repository:
+
+   ```yaml
+   uses: LukaRelic/ai-testing/.github/workflows/claude-implement.yml@main
+   uses: LukaRelic/ai-testing/.github/workflows/copilot-assign.yml@main
+   ```
+
+3. Rewrite the top of `CLAUDE.md`, down to "Working on an issue", for the application.
+4. If the application doesn't use Node and npm:
+   - Change `.github/actions/setup/action.yml` to install its tools, and `ci.yml` to run its checks. Keep the job name `check`.
+   - Under the `claude` job in `router.yml`, list the commands Claude may run:
+
+     ```yaml
+     with:
+       check-tools: Bash(pytest),Bash(ruff check .)
+     ```
+
+5. Follow [setup.md](setup.md) for the application's repository. Include it in the Claude app's repository access and in the Copilot token.

@@ -32,6 +32,11 @@ if [ -n "$protected" ]; then
   stop "branch \`$BRANCH\` changes protected files (\`.github/\`, \`.claude/\` or \`CLAUDE.md\`)."
 fi
 
+# CLAUDE.md asks for the handoff note in the body of the last commit message.
+handoff="$(git log -1 --format=%b "origin/$BRANCH" | sed '/^Co-authored-by:/Id')"
+
 gh pr create --base "$BASE" --head "$BRANCH" --title "$ISSUE_TITLE" --body "Closes #$ISSUE_NUMBER
+
+$handoff
 
 Implemented by Claude. [View the run]($RUN_URL)."

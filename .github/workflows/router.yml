@@ -1,0 +1,35 @@
+name: Agent router
+
+# Adding a label to an issue hands it to an agent:
+#   agent:claude   Claude implements it in GitHub Actions
+#   agent:copilot  Copilot's cloud agent implements it
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: agent-${{ github.event.label.name }}-${{ github.event.issue.number }}
+
+jobs:
+  claude:
+    if: github.event.label.name == 'agent:claude' && github.event.issue.state == 'open'
+    uses: ./.github/workflows/claude-implement.yml
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  copilot:
+    if: github.event.label.name == 'agent:copilot' && github.event.issue.state == 'open'
+    uses: ./.github/workflows/copilot-assign.yml
+    permissions:
+      contents: read
+      issues: write
+    secrets:
+      COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}

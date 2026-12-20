@@ -1,12 +1,12 @@
 # ai-testing
 
-An autonomous software development platform on GitHub, using Claude and GitHub Copilot.
+A control centre for agent-driven development on GitHub, using Claude and GitHub Copilot. Each application lives in its own repository and calls the shared agent workflows here. The small web service in `src/` is for testing the platform.
 
 | Stage | Status |
 |---|---|
 | Starter app, CI, agent rules, issue form | Built |
 | Claude: labelled issue to pull request | Built |
-| Copilot: router and agent personas | Planned |
+| Copilot: router and implementer persona | Built |
 | Cross-review between Claude and Copilot | Planned |
 | Planner: spec issue to sub-issues | Planned |
 | Orchestrator service | Only if Actions is not enough |
@@ -14,12 +14,12 @@ An autonomous software development platform on GitHub, using Claude and GitHub C
 ## How it works
 
 1. Open an issue with the **Spec** form.
-2. Read it, then add the `agent:claude` label.
-3. Claude implements it on a `claude/` branch, and CI tests that branch.
-4. A separate job opens a pull request that closes the issue.
+2. Read it, then add the `agent:claude` or `agent:copilot` label.
+3. That agent implements it and opens a pull request with a handoff note for the next agent.
+4. CI tests it.
 5. A person reviews and merges it.
 
-Follow [docs/setup.md](docs/setup.md) before the first run.
+Follow [docs/setup.md](docs/setup.md) before the first run. To use the agents in another repository, see [docs/new-app.md](docs/new-app.md).
 
 ## Run the app
 

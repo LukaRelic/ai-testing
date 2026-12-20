@@ -8,4 +8,4 @@ The essentials:
 - Cover every behaviour change with a test, and stay within the issue's acceptance criteria.
 - Do not change `.github/`, `.claude/` or `CLAUDE.md`.
 
-One difference for Copilot: you work in your own pull request, so ignore the rule about a later job opening it.
+One difference for Copilot: you work in your own pull request, so ignore the rule about a later job opening it. Put the handoff note in its description.
