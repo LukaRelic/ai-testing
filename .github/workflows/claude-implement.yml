@@ -1,19 +1,25 @@
 name: Claude implement
 
-# A maintainer adds the agent:claude label to an issue. Claude implements it on
-# a claude/ branch, then a separate job opens the pull request.
+# Called by a router workflow, from this repository or an application's. Claude
+# implements the issue on a claude/ branch, then a separate job opens the pull
+# request. The calling repository needs a .github/actions/setup action.
 on:
-  issues:
-    types: [labeled]
+  workflow_call:
+    inputs:
+      check-tools:
+        description: Commands Claude may run, as Claude Code permission rules
+        type: string
+        default: Bash(npm run check),Bash(npm run lint),Bash(npm run typecheck),Bash(npm test)
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
 
 permissions: {}
 
-concurrency:
-  group: claude-issue-${{ github.event.issue.number }}
-
 jobs:
   implement:
-    if: github.event.label.name == 'agent:claude' && github.event.issue.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The action swaps the OIDC token for a short-lived Claude GitHub App token
@@ -33,11 +39,7 @@ jobs:
           # If this repository becomes private, test this step again: the action
           # fetches the base branch before it sets up its own token.
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - name: Implement the issue
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -55,7 +57,7 @@ jobs:
             --model claude-opus-5-5
             --max-turns 60
             --permission-mode acceptEdits
-            --allowedTools "Bash(npm run check),Bash(npm run lint),Bash(npm run typecheck),Bash(npm test)"
+            --allowedTools "${{ inputs.check-tools }}"
             --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),WebFetch,WebSearch"
 
   open-pr:
@@ -67,12 +69,19 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      # Runs the script from the default branch, never from Claude's branch.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # Runs the platform's own script, never a copy from Claude's branch.
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
       - name: Open the pull request
-        run: bash .github/scripts/open-agent-pr.sh
+        run: bash .platform/.github/scripts/open-agent-pr.sh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

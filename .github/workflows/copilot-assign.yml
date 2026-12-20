@@ -1,0 +1,42 @@
+name: Copilot assign
+
+# Called by a router workflow, from this repository or an application's.
+# Copilot then works in its own cloud environment and opens its own pull request.
+on:
+  workflow_call:
+    inputs:
+      custom-agent:
+        description: Name of a persona in the calling repository's .github/agents/
+        type: string
+        default: implementer
+    secrets:
+      COPILOT_ASSIGN_TOKEN:
+        description: A user's fine-grained token. GitHub does not accept GITHUB_TOKEN here.
+        required: false
+
+permissions: {}
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Assign the issue to Copilot
+        run: bash .github/scripts/assign-copilot.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          BASE: ${{ github.event.repository.default_branch }}
+          CUSTOM_AGENT: ${{ inputs.custom-agent }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
