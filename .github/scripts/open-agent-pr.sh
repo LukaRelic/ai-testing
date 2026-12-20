@@ -26,10 +26,10 @@ if git diff --quiet "$range"; then
 fi
 
 # --no-renames lists both sides of a move, so moving a file out counts too.
-protected="$(git diff --name-only --no-renames "$range" -- .github .claude CLAUDE.md)"
+protected="$(git diff --name-only --no-renames "$range" -- .github .claude CLAUDE.md openspec)"
 if [ -n "$protected" ]; then
   echo "$protected"
-  stop "branch \`$BRANCH\` changes protected files (\`.github/\`, \`.claude/\` or \`CLAUDE.md\`)."
+  stop "branch \`$BRANCH\` changes protected files (\`.github/\`, \`.claude/\`, \`openspec/\` or \`CLAUDE.md\`)."
 fi
 
 # CLAUDE.md asks for the handoff note in the body of the last commit message.

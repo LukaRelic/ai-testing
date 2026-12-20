@@ -1,0 +1,118 @@
+name: Claude plan
+
+# Called by a router workflow. Claude turns an idea into an OpenSpec plan on a
+# claude/ branch, then a separate job checks the plan and opens its pull request.
+# Merging that pull request approves the plan.
+on:
+  workflow_call:
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+
+permissions: {}
+
+env:
+  OPENSPEC_VERSION: 2.4.1
+  OPENSPEC_TELEMETRY: '0'
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    outputs:
+      branch: ${{ steps.claude.outputs.branch_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # See claude-implement.yml for why.
+          persist-credentials: false
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the planning tools
+        run: |
+          npm install --global "@fission-ai/openspec@$OPENSPEC_VERSION"
+          # Outside the checkout, so the scripts can't end up in a commit.
+          mv .platform "$RUNNER_TEMP/platform"
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/usr/bin/env bash\nexec node "%s" check "$1"\n' "$RUNNER_TEMP/platform/.github/scripts/plan.ts" > "$RUNNER_TEMP/bin/plan-check"
+          chmod +x "$RUNNER_TEMP/bin/plan-check"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Write the plan
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Set one of these two secrets.
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: agent:plan
+          # Makes the action create a branch and report progress despite the prompt.
+          track_progress: 'true'
+          branch_prefix: claude/
+          # The owner's answers, and Claude's own earlier questions.
+          include_comments_by_actor: ${{ github.repository_owner }},claude[bot]
+          prompt: |
+            Plan the idea in this issue. Do not implement it: other agents build it after a person approves your plan.
+
+            1. Read CLAUDE.md, the code, and the specs listed by `openspec list --specs`.
+            2. Look for decisions that would change what gets built and that neither the issue, its comments nor the code settles. If there are any, ask them all at once in your comment in the "Asking questions" format from CLAUDE.md, then stop without changing files. Settle smaller choices yourself and record them in design.md.
+            3. Run `openspec new change <name>` with a short kebab-case name.
+            4. For proposal, specs, design and tasks, in that order, run `openspec instructions <artifact> --change <name>` and write the files it describes.
+            5. Run `openspec validate <name> --strict` and `plan-check <name>`. Fix every problem they report.
+            6. Commit and push. Change nothing outside `openspec/changes/<name>/`.
+
+            Plan the smallest version that meets the goal, and list what you left out in the proposal.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 80
+            --permission-mode acceptEdits
+            --allowedTools "Bash(openspec new change:*),Bash(openspec instructions:*),Bash(openspec status:*),Bash(openspec list:*),Bash(openspec show:*),Bash(openspec validate:*),Bash(plan-check:*)"
+            --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),WebFetch,WebSearch"
+
+  open-pr:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global "@fission-ai/openspec@$OPENSPEC_VERSION"
+      - name: Check the plan and open the pull request
+        run: bash .platform/.github/scripts/open-plan-pr.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ needs.plan.outputs.branch }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

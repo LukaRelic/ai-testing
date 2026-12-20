@@ -9,9 +9,12 @@ An application calls the workflows in this repository, so improvements here reac
    - `.github/agents/`, `.github/copilot-instructions.md` and `.github/ISSUE_TEMPLATE/`
    - `.github/rulesets/main.json`
    - `CLAUDE.md`
-2. In the copied `router.yml`, point both `uses:` lines at this repository:
+   - `openspec/config.yaml`
+2. In the copied `router.yml`, point every `uses:` line at this repository:
 
    ```yaml
+   uses: LukaRelic/ai-testing/.github/workflows/claude-plan.yml@main
+   uses: LukaRelic/ai-testing/.github/workflows/plan-tasks.yml@main
    uses: LukaRelic/ai-testing/.github/workflows/claude-implement.yml@main
    uses: LukaRelic/ai-testing/.github/workflows/copilot-assign.yml@main
    ```

@@ -1,0 +1,65 @@
+name: Plan tasks
+
+# Called by a router workflow when a plan is merged or one of its tasks closes.
+# Creates the tasks' issues, starts the ones that are ready, and opens a pull
+# request to archive the plan once everything is done.
+on:
+  workflow_call:
+    inputs:
+      max-active:
+        description: How many tasks may run at the same time
+        type: number
+        default: 2
+    secrets:
+      COPILOT_ASSIGN_TOKEN:
+        description: A user's fine-grained token. Labels added with GITHUB_TOKEN start no workflows.
+        required: false
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, so that no issue is created twice.
+    concurrency:
+      group: plan-tasks
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Create and start tasks
+        id: sync
+        run: node .platform/.github/scripts/plan.ts sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          MAX_ACTIVE: ${{ inputs.max-active }}
+      - name: Archive finished plans
+        if: steps.sync.outputs.finished != ''
+        run: |
+          npm install --global @fission-ai/openspec@2.4.1
+          bash .platform/.github/scripts/archive-plans.sh
+        env:
+          OPENSPEC_TELEMETRY: '0'
+          # The user's token, so that CI runs on the pull request.
+          GH_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.event.repository.default_branch }}
+          FINISHED: ${{ steps.sync.outputs.finished }}
