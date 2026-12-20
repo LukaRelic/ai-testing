@@ -28,6 +28,7 @@ function sendJson(
 
 const routes: Record<string, () => unknown> = {
   '/health': () => ({ status: 'ok' }),
+  '/time': () => ({ time: new Date().toISOString() }),
   '/version': () => ({ version }),
 };
 
