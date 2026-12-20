@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.ts';
@@ -25,6 +26,22 @@ test('GET /health reports ok', async () => {
 
 test('other methods on /health are rejected', async () => {
   const res = await fetch(`${baseUrl}/health`, { method: 'POST' });
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.get('allow'), 'GET');
+  await res.body?.cancel();
+});
+
+test('GET /version reports the package.json version', async () => {
+  const { version } = JSON.parse(
+    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+  ) as { version: string };
+  const res = await fetch(`${baseUrl}/version`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { version });
+});
+
+test('other methods on /version are rejected', async () => {
+  const res = await fetch(`${baseUrl}/version`, { method: 'POST' });
   assert.equal(res.status, 405);
   assert.equal(res.headers.get('allow'), 'GET');
   await res.body?.cancel();
