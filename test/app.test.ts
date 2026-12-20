@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.ts';
 
@@ -18,6 +18,41 @@ after(() => {
   server.close();
 });
 
+/**
+ * Sends a raw HTTP request and returns everything the server wrote. fetch()
+ * discards HEAD bodies itself, so it cannot prove the server sent none.
+ */
+async function rawRequest(method: string, path: string): Promise<string> {
+  const { port } = server.address() as AddressInfo;
+  const socket = connect(port, '127.0.0.1');
+  socket.write(
+    `${method} ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`,
+  );
+  const chunks: Buffer[] = [];
+  for await (const chunk of socket) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+for (const path of ['/health', '/version']) {
+  test(`HEAD ${path} returns 200 with no body`, async () => {
+    const res = await fetch(`${baseUrl}${path}`, { method: 'HEAD' });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'application/json');
+
+    const raw = await rawRequest('HEAD', path);
+    assert.match(raw, /^HTTP\/1\.1 200 /);
+    const [, body] = raw.split('\r\n\r\n', 2);
+    assert.equal(body, '');
+  });
+
+  test(`DELETE ${path} returns 405 with Allow: GET, HEAD`, async () => {
+    const res = await fetch(`${baseUrl}${path}`, { method: 'DELETE' });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get('allow'), 'GET, HEAD');
+    await res.body?.cancel();
+  });
+}
+
 test('GET /health reports ok', async () => {
   const res = await fetch(`${baseUrl}/health?verbose=1`);
   assert.equal(res.status, 200);
@@ -27,7 +62,7 @@ test('GET /health reports ok', async () => {
 test('other methods on /health are rejected', async () => {
   const res = await fetch(`${baseUrl}/health`, { method: 'POST' });
   assert.equal(res.status, 405);
-  assert.equal(res.headers.get('allow'), 'GET');
+  assert.equal(res.headers.get('allow'), 'GET, HEAD');
   await res.body?.cancel();
 });
 
@@ -43,7 +78,7 @@ test('GET /version reports the package.json version', async () => {
 test('other methods on /version are rejected', async () => {
   const res = await fetch(`${baseUrl}/version`, { method: 'POST' });
   assert.equal(res.status, 405);
-  assert.equal(res.headers.get('allow'), 'GET');
+  assert.equal(res.headers.get('allow'), 'GET, HEAD');
   await res.body?.cancel();
 });
 
