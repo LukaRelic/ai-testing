@@ -27,6 +27,12 @@ jobs:
       branch: ${{ steps.claude.outputs.branch_name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Otherwise git pushes with the read-only GITHUB_TOKEN that checkout
+          # saves, not the Claude app token (anthropics/claude-code-action#1721).
+          # If this repository becomes private, test this step again: the action
+          # fetches the base branch before it sets up its own token.
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
