@@ -440,7 +440,7 @@ function agent() {
           '--permission-mode', 'acceptEdits', '--allowedTools', process.env.CHECK_TOOLS ?? '',
           '--disallowedTools', 'Edit(./.github/**),Edit(./.claude/**),Edit(./openspec/**),Edit(./CLAUDE.md),WebFetch,WebSearch',
         ];
-    const output = run('claude', ['--print', '--model', 'claude-opus-5-5', '--max-turns', '60', '--output-format', 'json', ...tools], { input: prompt });
+    const output = run('claude', ['--print', '--model', 'claude-opus-5-5', '--max-turns', '200', '--output-format', 'json', ...tools], { input: prompt });
     const result = JSON.parse(output) as { is_error?: boolean; result?: string; structured_output?: unknown };
     if (result.is_error) throw new Error(`Claude stopped with an error: ${result.result ?? 'unknown'}`);
     answer = result.structured_output ? JSON.stringify(result.structured_output) : (result.result ?? '');
