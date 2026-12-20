@@ -51,14 +51,15 @@ jobs:
           # post its progress on the issue.
           label_trigger: agent:claude
           branch_prefix: claude/
-          # Anyone can comment on a public issue, so Claude reads only the owner.
-          include_comments_by_actor: ${{ github.repository_owner }}
+          # Anyone can comment on a public issue, so Claude reads only the owner
+          # and its own earlier comments, which hold the questions it asked.
+          include_comments_by_actor: ${{ github.repository_owner }},claude[bot]
           claude_args: |
             --model claude-opus-5-5
             --max-turns 60
             --permission-mode acceptEdits
             --allowedTools "${{ inputs.check-tools }}"
-            --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),WebFetch,WebSearch"
+            --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),Edit(./openspec/**),WebFetch,WebSearch"
 
   open-pr:
     needs: implement

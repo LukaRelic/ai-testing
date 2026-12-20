@@ -8,10 +8,21 @@ A control centre for agent-driven development on GitHub, using Claude and GitHub
 | Claude: labelled issue to pull request | Built |
 | Copilot: router and implementer persona | Built |
 | Cross-review between Claude and Copilot | Planned |
-| Planner: spec issue to sub-issues | Planned |
+| Planner: idea to OpenSpec plan to ordered tasks | Built |
 | Orchestrator service | Only if Actions is not enough |
 
 ## How it works
+
+For an application or a larger feature:
+
+1. Open an issue with the **Idea** form and add the `agent:plan` label.
+2. Claude asks its questions, or opens a pull request with an OpenSpec plan.
+3. You merge that pull request to approve the plan.
+4. Each task becomes an issue. Agents start on those that are ready, at most two at a time.
+5. You review and merge each result. That starts the next tasks, which receive the handoff notes from the earlier ones.
+6. When everything is done, a last pull request archives the plan and records what the application now does in `openspec/specs/`.
+
+For a single small change:
 
 1. Open an issue with the **Spec** form.
 2. Read it, then add the `agent:claude` or `agent:copilot` label.

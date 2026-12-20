@@ -1,0 +1,16 @@
+schema: spec-driven
+
+context: |
+  Several agents build each plan, one issue per task group, and they cannot talk
+  to each other. Each one sees only its issue, the plan files, the code and the
+  handoff notes of the groups it depends on.
+
+rules:
+  design:
+    - Always write design.md. Settle what agents share, such as interfaces, data formats, names and file locations.
+  tasks:
+    - Use 1 to 10 task groups. Each becomes one issue and one pull request that leaves the project working.
+    - 'Put two lines directly under each group heading: "Agent: claude" or "Agent: copilot", then "Depends on: none" or earlier group numbers such as "Depends on: 1, 2".'
+    - Give claude the groups with design choices or wide changes, and copilot the well-defined ones.
+    - Make a group depend on another when it needs its result or edits the same files. Groups that don't depend on each other may run at the same time.
+    - Put project setup and any new dependencies in group 1.
