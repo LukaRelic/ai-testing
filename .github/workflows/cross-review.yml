@@ -1,0 +1,124 @@
+name: Cross review
+
+# Called by a workflow in this repository or an application's. Each agent
+# reviews what the other built, the builder fixes what was found, and work that
+# passes its tests and its review is merged. See .github/scripts/land.ts.
+on:
+  workflow_call:
+    inputs:
+      check-tools:
+        description: Commands Claude may run when it fixes something, as Claude Code permission rules
+        type: string
+        default: Bash(npm run check),Bash(npm run lint),Bash(npm run typecheck),Bash(npm test)
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      COPILOT_ASSIGN_TOKEN:
+        description: A user's fine-grained token. Merges made with GITHUB_TOKEN start no workflows.
+        required: false
+
+permissions: {}
+
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      work: ${{ steps.next.outputs.work }}
+      base: ${{ steps.next.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Take the next steps
+        id: next
+        run: node .platform/.github/scripts/land.ts next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          USER_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+
+  work:
+    name: ${{ matrix.work.do }} ${{ matrix.work.number }} (${{ matrix.work.agent }})
+    needs: next
+    if: needs.next.outputs.work != '' && needs.next.outputs.work != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        work: ${{ fromJSON(needs.next.outputs.work) }}
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      WORK: ${{ toJSON(matrix.work) }}
+      BASE: ${{ needs.next.outputs.base }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.work.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Get the platform scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .platform
+          persist-credentials: false
+      - name: Keep the platform scripts out of commits
+        run: mv .platform "$RUNNER_TEMP/platform"
+      # Reviews only read, so nothing from the pull request runs for them.
+      - if: matrix.work.do == 'fix'
+        uses: ./.github/actions/setup
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the agent
+        run: npm install --global "$PACKAGE"
+        env:
+          PACKAGE: ${{ matrix.work.agent == 'claude' && '@anthropic-ai/claude-code@2.1.353' || '@github/copilot@1.0.129' }}
+      - name: Prepare
+        run: node "$RUNNER_TEMP/platform/.github/scripts/land.ts" prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run the agent
+        run: node "$RUNNER_TEMP/platform/.github/scripts/land.ts" agent
+        # The report says that it failed, and a later run tries again.
+        continue-on-error: true
+        env:
+          CHECK_TOOLS: ${{ inputs.check-tools }}
+          ANTHROPIC_API_KEY: ${{ matrix.work.agent == 'claude' && secrets.ANTHROPIC_API_KEY || '' }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.work.agent == 'claude' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          COPILOT_GITHUB_TOKEN: ${{ matrix.work.agent == 'copilot' && secrets.COPILOT_ASSIGN_TOKEN || '' }}
+      - name: Report
+        run: node "$RUNNER_TEMP/platform/.github/scripts/land.ts" report
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Continue with the next step
+        run: gh workflow run "$(basename "${CALLER%@*}")"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CALLER: ${{ github.workflow_ref }}

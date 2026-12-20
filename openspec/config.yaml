@@ -13,4 +13,4 @@ rules:
     - 'Put two lines directly under each group heading: "Agent: claude" or "Agent: copilot", then "Depends on: none" or earlier group numbers such as "Depends on: 1, 2".'
     - Give claude the groups with design choices or wide changes, and copilot the well-defined ones.
     - Make a group depend on another when it needs its result or edits the same files. Groups that don't depend on each other may run at the same time.
-    - Put project setup and any new dependencies in group 1.
+    - Put project setup and every new dependency in group 1, and give it to copilot. Claude can't install packages.
