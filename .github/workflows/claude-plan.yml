@@ -78,7 +78,7 @@ jobs:
             Plan the smallest version that meets the goal, and list what you left out in the proposal.
           claude_args: |
             --model claude-opus-5-5
-            --max-turns 80
+            --max-turns 250
             --permission-mode acceptEdits
             --allowedTools "Bash(openspec new change:*),Bash(openspec instructions:*),Bash(openspec status:*),Bash(openspec list:*),Bash(openspec show:*),Bash(openspec validate:*),Bash(plan-check:*)"
             --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),WebFetch,WebSearch"

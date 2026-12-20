@@ -21,7 +21,7 @@ permissions: {}
 jobs:
   implement:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     # The action swaps the OIDC token for a short-lived Claude GitHub App token
     # and uses that to push and comment, so GITHUB_TOKEN stays read-only.
     permissions:
@@ -56,7 +56,7 @@ jobs:
           include_comments_by_actor: ${{ github.repository_owner }},claude[bot]
           claude_args: |
             --model claude-opus-5-5
-            --max-turns 60
+            --max-turns 250
             --permission-mode acceptEdits
             --allowedTools "${{ inputs.check-tools }}"
             --disallowedTools "Edit(./.github/**),Edit(./.claude/**),Edit(./CLAUDE.md),Edit(./openspec/**),WebFetch,WebSearch"
