@@ -5,14 +5,25 @@ const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
 
+const ALLOWED_METHODS = 'GET, HEAD';
+
+/**
+ * Sends a JSON response. For HEAD requests only the headers are sent, with
+ * the same content-length a GET would get.
+ */
 function sendJson(
   res: ServerResponse,
   status: number,
   body: unknown,
   headers: Record<string, string> = {},
 ): void {
-  res.writeHead(status, { 'content-type': 'application/json', ...headers });
-  res.end(JSON.stringify(body));
+  const json = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'content-length': String(Buffer.byteLength(json)),
+    ...headers,
+  });
+  res.end(res.req.method === 'HEAD' ? undefined : json);
 }
 
 const routes: Record<string, () => unknown> = {
@@ -30,8 +41,13 @@ export function createApp(): Server {
       sendJson(res, 404, { error: 'Not found' });
       return;
     }
-    if (req.method !== 'GET') {
-      sendJson(res, 405, { error: 'Method not allowed' }, { allow: 'GET' });
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      sendJson(
+        res,
+        405,
+        { error: 'Method not allowed' },
+        { allow: ALLOWED_METHODS },
+      );
       return;
     }
     sendJson(res, 200, route());
