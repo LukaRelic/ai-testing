@@ -12,12 +12,15 @@ stop() {
 
 [ -n "${COPILOT_ASSIGN_TOKEN:-}" ] || stop "the \`COPILOT_ASSIGN_TOKEN\` secret is missing."
 
-request="$(jq -n --arg repo "$GH_REPO" --arg base "$BASE" --arg agent "${CUSTOM_AGENT:-}" '{
+# Copilot skipped the handoff note when only CLAUDE.md and its persona asked for it.
+instructions='The pull request description must end with a "## Handoff" section that has three bullets: Built, Decisions and Next, as CLAUDE.md describes. Later agents rely on it. Before you finish, check that it is there.'
+
+request="$(jq -n --arg repo "$GH_REPO" --arg base "$BASE" --arg agent "${CUSTOM_AGENT:-}" --arg instructions "$instructions" '{
   assignees: ["copilot-swe-agent[bot]"],
   agent_assignment: {
     target_repo: $repo,
     base_branch: $base,
-    custom_instructions: "",
+    custom_instructions: $instructions,
     custom_agent: $agent,
     model: ""
   }
